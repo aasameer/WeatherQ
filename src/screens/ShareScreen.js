@@ -21,6 +21,7 @@ import WeatherBackground from '../components/WeatherBackground';
 import { CARD_TEMPLATES, DEFAULT_TEMPLATE } from '../constants/cardTemplates';
 import { getWeatherInfo } from '../utils/weatherHelpers';
 import { maybeShowShareInterstitial } from '../ads/AdService';
+import BannerAdBar from '../ads/BannerAdBar';
 import { registerPositiveAction } from '../utils/rateApp';
 import { TEXT, GLASS } from '../constants/colors';
 
@@ -213,6 +214,9 @@ const ShareScreen = ({ navigation, route }) => {
           <Text style={styles.hint}>
             Tip: Use "Story" format for Instagram Stories, WhatsApp Status, and TikTok.
           </Text>
+
+          {/* Banner ad — passive, always-on, non-intrusive */}
+          <BannerAdBar containerStyle={styles.bannerSlot} />
         </ScrollView>
       </SafeAreaView>
     </WeatherBackground>
@@ -295,6 +299,7 @@ const styles = StyleSheet.create({
   downloadBtn: { backgroundColor: GLASS.background, borderColor: GLASS.border },
   shareBtn:    { backgroundColor: 'rgba(99,179,237,0.25)', borderColor: 'rgba(99,179,237,0.5)' },
   actionText:  { fontSize: 15, fontWeight: '600', color: '#FFF' },
+  bannerSlot:  { marginTop: 16 },
   hint: { fontSize: 12, color: TEXT.muted, textAlign: 'center', lineHeight: 18 },
 });
 
