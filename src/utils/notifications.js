@@ -4,14 +4,22 @@ import { getWeatherInfo, formatTemperatureWithUnit } from './weatherHelpers';
 import { getActiveTips, formatTipsForNotification } from './smartRecommendations';
 
 /* ── Foreground display behaviour ─────────────────────────────────────── */
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound:  true,
-    shouldSetBadge:   false,
-    shouldShowBanner: true,
-    shouldShowList:   true,
-  }),
-});
+// Wrapped — Expo Go on SDK 54 restricts many notification APIs and
+// may throw when the handler is set at module-load time.
+try {
+  if (typeof Notifications.setNotificationHandler === 'function') {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldPlaySound:  true,
+        shouldSetBadge:   false,
+        shouldShowBanner: true,
+        shouldShowList:   true,
+      }),
+    });
+  }
+} catch (e) {
+  console.warn('[Notifications] handler setup failed (likely Expo Go):', e?.message);
+}
 
 /* ── Channels (Android) ──────────────────────────────────────────────── */
 const ensureChannels = async () => {
@@ -49,24 +57,52 @@ const ensureChannels = async () => {
 };
 
 /* ── Permissions ──────────────────────────────────────────────────────── */
+
+/** Returns {granted, canAskAgain, status} for the current permission state.
+ *  Safe in Expo Go too — swallows native errors. */
+export const getNotificationPermission = async () => {
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    return {
+      granted:     p.status === 'granted',
+      canAskAgain: p.canAskAgain !== false, // true unless explicitly false
+      status:      p.status,
+    };
+  } catch {
+    return { granted: false, canAskAgain: false, status: 'unknown' };
+  }
+};
+
+/** Ask the user. Never re-prompts if the OS has blocked further prompts
+ *  (iOS: once a user denies, the system never shows the sheet again — we
+ *  must send them to Settings instead). */
 export const requestNotificationPermission = async () => {
-  await ensureChannels();
+  try {
+    await ensureChannels();
 
-  const existing = await Notifications.getPermissionsAsync();
-  if (existing.status === 'granted') return true;
+    const current = await getNotificationPermission();
+    if (current.granted) return true;
 
-  const req = await Notifications.requestPermissionsAsync({
-    ios: {
-      allowAlert:                true,
-      allowBadge:                false,
-      allowSound:                true,
-      allowCriticalAlerts:       false,
-      allowProvisional:          false,
-      provideAppNotificationSettings: false,
-      allowAnnouncements:        false,
-    },
-  });
-  return req.status === 'granted';
+    // If the OS won't let us ask again, don't try — caller should offer
+    // "Open Settings" instead.
+    if (!current.canAskAgain) return false;
+
+    const req = await Notifications.requestPermissionsAsync({
+      ios: {
+        allowAlert:                true,
+        allowBadge:                false,
+        allowSound:                true,
+        allowCriticalAlerts:       false,
+        allowProvisional:          false,
+        provideAppNotificationSettings: false,
+        allowAnnouncements:        false,
+      },
+    });
+    return req.status === 'granted';
+  } catch (e) {
+    console.warn('[Notifications] permission request failed:', e?.message);
+    return false;
+  }
 };
 
 /* ── Build content from current data ──────────────────────────────────── */
@@ -89,6 +125,15 @@ const buildContent = (weather, cityInfo, quote, unit) => {
   return { titleBase, body };
 };
 
+/* ── Safe wrapper that never throws on permission denial / native failures ── */
+const safeSchedule = async (payload) => {
+  try {
+    await Notifications.scheduleNotificationAsync(payload);
+  } catch (e) {
+    console.warn('[Notifications] schedule failed:', e?.message);
+  }
+};
+
 /* ── Schedule daily reminders ─────────────────────────────────────────── */
 const scheduleDailyReminders = async ({ titleBase, body, hour, days = 7 }) => {
   const now = new Date();
@@ -97,7 +142,7 @@ const scheduleDailyReminders = async ({ titleBase, body, hour, days = 7 }) => {
     fireAt.setDate(now.getDate() + i);
     fireAt.setHours(hour, 0, 0, 0);
 
-    await Notifications.scheduleNotificationAsync({
+    await safeSchedule({
       content: {
         title: titleBase,
         body,
@@ -141,7 +186,7 @@ const inQuietHours = (hour, { enabled, start, end }) => {
 };
 
 const scheduleSmartTipOne = async ({ fireAt, title, body }) => {
-  await Notifications.scheduleNotificationAsync({
+  await safeSchedule({
     content: {
       title,
       body,
@@ -222,7 +267,7 @@ const scheduleWakeupAlarms = async ({ titleBase, body, hour, minute, days }) => 
   if (!days?.length) return;
 
   for (const weekday of days) {
-    await Notifications.scheduleNotificationAsync({
+    await safeSchedule({
       content: {
         title: `⏰  ${titleBase}`,
         body,
@@ -270,8 +315,24 @@ export const rescheduleAllNotifications = async ({
   quietHoursStart     = 22,
   quietHoursEnd       = 6,
 }) => {
-  await ensureChannels();
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  // Permission gate — if the user denied notifications, do NOTHING.
+  // We never prompt from here (that lives in Settings toggles), and we
+  // never try to schedule because iOS/Android throw on denial.
+  try {
+    const { granted } = await getNotificationPermission();
+    if (!granted) {
+      // Still safe to try to clear anything previously scheduled, but
+      // even cancelAllScheduledNotificationsAsync can throw on some
+      // platforms if the native permission was revoked — swallow it.
+      try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch {}
+      return;
+    }
+  } catch {
+    return;
+  }
+
+  try { await ensureChannels(); } catch {}
+  try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch {}
 
   const content = buildContent(weather, cityInfo, quote, unit);
   const quietHours = {
@@ -345,11 +406,19 @@ export const scheduleDailyNotifications = async (args) => {
 
 /* ── Stop all notifications ───────────────────────────────────────────── */
 export const cancelAllNotifications = async () => {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch (e) {
+    console.warn('[Notifications] cancel-all failed:', e?.message);
+  }
 };
 
 /* ── Debug helper ─────────────────────────────────────────────────────── */
 export const getScheduledCount = async () => {
-  const list = await Notifications.getAllScheduledNotificationsAsync();
-  return list.length;
+  try {
+    const list = await Notifications.getAllScheduledNotificationsAsync();
+    return list.length;
+  } catch {
+    return 0;
+  }
 };

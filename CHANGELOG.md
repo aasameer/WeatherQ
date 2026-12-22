@@ -34,6 +34,54 @@ Format: [Semantic Versioning](https://semver.org) — MAJOR.MINOR.PATCH
 
 ---
 
+## [1.9.0] — 2026-12-22
+
+### Platform upgrade
+- **Expo SDK 54 → 58** — current Expo Go only accepts recent SDKs, so an
+  upgrade was required to test on real devices without a dev build.
+- **React Native 0.81 → 0.88** — RN removed `InteractionManager` core
+  module in 0.88; forced React Navigation upgrade (see next).
+- **React Navigation 6 → 7** — v6 crashed on RN 0.88 because its Stack
+  navigator imported `InteractionManager`. v7 removed that dep.
+- **Reanimated 4.7.1** + **react-native-worklets 0.13.3** — babel plugin
+  moved from `react-native-reanimated/plugin` to
+  `react-native-worklets/plugin`. Updated `babel.config.js`.
+- **react-native-svg 15.16** — compatible with the new RN core.
+- All transitive Expo modules pinned to the SDK 58 matrix via
+  `npx expo install --fix`.
+
+### Hardened for Expo Go
+- `Constants.executionEnvironment === 'storeClient'` used to detect
+  Expo Go (SDK 54 `appOwnership` can be null on newer runtimes).
+- `TaskManager.defineTask` wrapped in try/catch so the module load
+  can't crash the app in Expo Go.
+- `expo-notifications`:
+  - `Notifications.setNotificationHandler` wrapped in try/catch
+  - **New `getNotificationPermission()`** helper returns
+    `{granted, canAskAgain, status}`
+  - `requestNotificationPermission` now respects `canAskAgain`
+    (never re-prompts after permanent denial)
+  - **Every** `scheduleNotificationAsync` call routed through new
+    `safeSchedule()` wrapper that swallows errors
+  - `rescheduleAllNotifications` early-returns if permission is denied
+- Settings toggles: when permission is permanently denied, the user
+  sees a friendly "Open Settings" alert that deep-links via
+  `Linking.openSettings()` instead of silently failing.
+
+### Added — Codex handoff folder
+- `codex-handoff/` — a complete briefing package another AI (or any
+  future contributor) can read to continue the project without
+  interviewing the user. Includes:
+  - `PROMPT.md` (entry instructions)
+  - `PROJECT_CONTEXT.md` (branding, live status)
+  - `TECH_STACK.md` (locked versions)
+  - `CODEBASE_MAP.md` (file-by-file guide)
+  - `GIT_WORKFLOW.md` (branching + attribution rules)
+  - `TASK.md` (the next job: redesign weather icons)
+  - `reference/CURRENT_WeatherIcon.js` + `COLORS.md`
+
+---
+
 ## [1.8.5] — 2026-12-22
 
 ### Changed — Monetization Tuning
