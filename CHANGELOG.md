@@ -34,6 +34,37 @@ Format: [Semantic Versioning](https://semver.org) — MAJOR.MINOR.PATCH
 
 ---
 
+## [1.8.5] — 2026-12-22
+
+### Changed — Monetization Tuning
+- **Interstitial rate limits loosened** to actually produce impressions
+  for a small user base:
+    · `shareCountInterval`: 3 → **2** (every 2nd share)
+    · `minMillisBetween`:   6h → **30 min**
+    · `coldStartGraceMs`:   60s → **15s**
+  Still polite — just no longer invisible.
+
+### Added — Banner Ad
+- New `src/ads/BannerAdBar.js` — safe wrapper around AdMob's native
+  `BannerAd` primitive that returns `null` in Expo Go.
+- Mounted at the bottom of the Share screen (below the format tip).
+- Uses ANCHORED_ADAPTIVE_BANNER — Google picks the right height/width
+  for the device automatically, requests non-personalized ads only.
+- Falls back to Google's test banner unit when env vars are missing,
+  so it never crashes a build.
+- New `getUnitId()` + `getBannerPrimitives()` exports from `AdService`
+  keep ad primitives centralized (no direct `react-native-google-mobile-ads`
+  imports anywhere else).
+
+### Note on production impressions
+The code is ready — if real impressions still don't appear after a
+build, verify:
+1. AdMob → Apps → WeatherQ status is "Active" (not "Under review")
+2. `aasameer.github.io/app-ads.txt` serves the pub ID line
+3. AdMob → App settings → app-ads.txt status is "Authorized seller found"
+
+---
+
 ## [1.8.4] — 2026-07-08
 
 ### Removed — Ambient Sounds

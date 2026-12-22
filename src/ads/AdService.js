@@ -11,15 +11,17 @@ const CACHE_KEY = 'weatherq_ads_state';
  * Keep these conservative — the goal is "feels free, monetises lightly".
  */
 const POLICY = {
-  // Only show an interstitial every Nth successful share action.
-  shareCountInterval: 3,
+  // Every Nth successful share action. Tuned for small user bases so
+  // ads actually have a chance to render.
+  shareCountInterval: 2,
 
-  // And only if at least this many ms have passed since the last shown ad.
-  minMillisBetween: 6 * 60 * 60 * 1000, // 6 hours
+  // Minimum gap between two interstitials — half an hour feels polite
+  // but not invisible.
+  minMillisBetween: 30 * 60 * 1000, // 30 minutes
 
-  // Wait this long after app start before any ad can be served
-  // (prevents a fresh launch → immediate ad situation).
-  coldStartGraceMs: 60 * 1000, // 60 seconds
+  // Grace period after app launch — enough to feel natural without
+  // locking out the whole first session.
+  coldStartGraceMs: 15 * 1000, // 15 seconds
 };
 
 /* ─── Test unit IDs (Google's official, always safe in dev) ──────────── */
@@ -39,7 +41,7 @@ const TEST_UNITS = {
 
 const useTestAds = __DEV__;
 
-const getUnitId = (type) => {
+export const getUnitId = (type) => {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
 
   if (useTestAds) return TEST_UNITS[platform][type];
@@ -72,18 +74,27 @@ const isExpoGo = Constants.appOwnership === 'expo';
 let admob = null;
 let InterstitialAd = null;
 let AdEventType = null;
+let BannerAd = null;
+let BannerAdSize = null;
 
 if (!isExpoGo) {
   try {
     // Lazy require so Expo Go never even tries to load native bindings.
     const mod = require('react-native-google-mobile-ads');
-    admob = mod.default;
+    admob          = mod.default;
     InterstitialAd = mod.InterstitialAd;
-    AdEventType = mod.AdEventType;
+    AdEventType    = mod.AdEventType;
+    BannerAd       = mod.BannerAd;
+    BannerAdSize   = mod.BannerAdSize;
   } catch (e) {
     console.warn('[Ads] Native module unavailable:', e.message);
   }
 }
+
+/** Expose banner primitives so other files can render banners
+ *  without importing react-native-google-mobile-ads directly
+ *  (keeps Expo Go safe — components resolve to null). */
+export const getBannerPrimitives = () => ({ BannerAd, BannerAdSize });
 
 export const adsAvailable = () => !isExpoGo && !!admob;
 
