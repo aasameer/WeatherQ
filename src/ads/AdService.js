@@ -66,10 +66,18 @@ export const getUnitId = (type) => {
 /* ─── Detect whether native module is available ──────────────────────── */
 
 /**
- * AdMob requires a custom dev/production build — it is NOT available in
- * Expo Go. We detect that and silently no-op rather than crashing.
+ * AdMob requires a custom dev/production build — it is NOT available
+ * in Expo Go. We detect that via `executionEnvironment` (new API,
+ * reliable on SDK 54+), falling back to the legacy `appOwnership`
+ * check for older Expo Go builds. Also treat anything we can't
+ * confirm as "Expo Go" (safe default — no crash, no ad serve).
  */
-const isExpoGo = Constants.appOwnership === 'expo';
+const _execEnv = Constants.executionEnvironment;
+const _owner   = Constants.appOwnership;
+const isExpoGo =
+  _execEnv === 'storeClient' ||   // Expo SDK 53+
+  _owner   === 'expo'       ||   // legacy pre-SDK 53
+  _execEnv === undefined;         // web, unknown — stay safe
 
 let admob = null;
 let InterstitialAd = null;
