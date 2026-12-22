@@ -20,7 +20,7 @@ import { clearAllCache, loadFromCache } from '../utils/cache';
 import { UI, TEXT, GLASS } from '../constants/colors';
 import { CACHE_KEYS } from '../constants/config';
 import { SUPPORTED_LANGUAGES, getLanguageMeta } from '../constants/quotes';
-import { requestNotificationPermission, cancelAllNotifications } from '../utils/notifications';
+import { requestNotificationPermission, cancelAllNotifications, getNotificationPermission } from '../utils/notifications';
 import { getActiveTips, TIP_CATEGORIES } from '../utils/smartRecommendations';
 import { adsAvailable, getAdsDebugInfo, maybeShowShareInterstitial } from '../ads/AdService';
 import { openStoreRating as openStoreRatingUtil } from '../utils/rateApp';
@@ -106,16 +106,50 @@ const SettingsScreen = ({ navigation }) => {
 
   const isCelsius = settings.temperatureUnit === 'C';
 
+  /**
+   * Shared helper used by every "turn on notification X" switch.
+   * Returns true if the toggle should be flipped on, false otherwise.
+   * Never throws. Handles three OS states cleanly:
+   *   - granted                 → flip on
+   *   - denied + can ask again  → ask once; proceed if granted
+   *   - denied + can't ask      → offer Open Settings (iOS blocks re-prompt)
+   */
+  const ensureNotificationPermissionOrGuide = async (featureLabel) => {
+    const current = await getNotificationPermission();
+    if (current.granted) return true;
+
+    if (current.canAskAgain) {
+      const granted = await requestNotificationPermission();
+      if (granted) return true;
+
+      Alert.alert(
+        'Permission needed',
+        `${featureLabel} needs notification permission. You can change this anytime in your device settings.`
+      );
+      return false;
+    }
+
+    // Permanently denied (iOS: no second prompt) — offer deep link
+    Alert.alert(
+      'Notifications are off',
+      `To receive ${featureLabel.toLowerCase()}, enable WeatherQ notifications in your device Settings.`,
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Open Settings',
+          onPress: () => {
+            try { Linking.openSettings(); } catch {}
+          },
+        },
+      ]
+    );
+    return false;
+  };
+
   const handleToggleSmartTips = async (next) => {
     if (next) {
-      const granted = await requestNotificationPermission();
-      if (!granted) {
-        Alert.alert(
-          'Permission needed',
-          'Enable notifications in your device settings to receive smart weather tips.'
-        );
-        return;
-      }
+      const ok = await ensureNotificationPermissionOrGuide('Smart weather tips');
+      if (!ok) return;
       await updateSettings({ smartTipsEnabled: true });
     } else {
       await updateSettings({ smartTipsEnabled: false });
@@ -136,14 +170,8 @@ const SettingsScreen = ({ navigation }) => {
 
   const handleToggleAlarm = async (next) => {
     if (next) {
-      const granted = await requestNotificationPermission();
-      if (!granted) {
-        Alert.alert(
-          'Permission needed',
-          'Enable notifications in your device settings to receive wake-up alarms.'
-        );
-        return;
-      }
+      const ok = await ensureNotificationPermissionOrGuide('Wake-up alarm');
+      if (!ok) return;
       await updateSettings({ alarmEnabled: true });
     } else {
       await updateSettings({ alarmEnabled: false });
@@ -169,14 +197,8 @@ const SettingsScreen = ({ navigation }) => {
 
   const handleToggleNotifications = async (next) => {
     if (next) {
-      const granted = await requestNotificationPermission();
-      if (!granted) {
-        Alert.alert(
-          'Permission needed',
-          'Enable notifications in your device settings to receive daily weather + quote reminders.'
-        );
-        return;
-      }
+      const ok = await ensureNotificationPermissionOrGuide('Daily weather + quote reminder');
+      if (!ok) return;
       await updateSettings({ notificationsEnabled: true });
     } else {
       await updateSettings({ notificationsEnabled: false });

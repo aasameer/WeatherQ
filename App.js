@@ -2,13 +2,21 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider }       from 'react-native-safe-area-context';
 import * as SplashScreen          from 'expo-splash-screen';
-import { StyleSheet }             from 'react-native';
+import { StyleSheet, LogBox }     from 'react-native';
 
 import { SettingsProvider } from './src/context/SettingsContext';
 import AppNavigator         from './src/navigation/AppNavigator';
 import SplashAnimatedScreen from './src/screens/SplashScreen';
 import { initAds }          from './src/ads/AdService';
 import { registerDailyRefreshTask } from './src/utils/backgroundTasks';
+
+// Quiet some noisy Expo Go warnings
+LogBox.ignoreLogs([
+  'ExpoNotifications',
+  'expo-notifications',
+  'TaskManager',
+  'expo-background-fetch',
+]);
 
 // Keep the native splash visible until we're ready
 SplashScreen.preventAutoHideAsync();

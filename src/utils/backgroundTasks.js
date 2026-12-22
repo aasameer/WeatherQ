@@ -22,6 +22,9 @@ import { getTodayKey } from './dateHelpers';
 export const DAILY_REFRESH_TASK = 'WEATHERQ_DAILY_REFRESH';
 
 /* ─── Task definition (must be at module top level) ───────────────────── */
+/* Wrapped in try/catch so Expo Go (where TaskManager may not have the
+ * native module) never crashes the app at import time. */
+try {
 TaskManager.defineTask(DAILY_REFRESH_TASK, async () => {
   try {
     /* 1. Need a known location to fetch weather */
@@ -98,6 +101,9 @@ TaskManager.defineTask(DAILY_REFRESH_TASK, async () => {
     return BackgroundFetch.BackgroundFetchResult.Failed;
   }
 });
+} catch (e) {
+  console.warn('[BG] defineTask unavailable (likely Expo Go):', e?.message);
+}
 
 /* ─── Register / unregister ───────────────────────────────────────────── */
 
